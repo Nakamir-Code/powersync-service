@@ -164,6 +164,9 @@ function patchConnection(connection: pgwire.PgConnection, config: PgWireConnecti
       '_recvAuthenticationSASL'
     ]) {
       const original = (connection as any)[handler];
+      if (typeof original !== 'function') {
+        throw new Error(`pgwire has no ${handler}; password_provider cannot hook its authentication`);
+      }
       (connection as any)[handler] = async function (this: any, ...args: any[]) {
         this._password = await passwordProvider();
         return original.apply(this, args);
