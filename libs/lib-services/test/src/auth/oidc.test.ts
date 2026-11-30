@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchOidcToken, makeExpiryParser } from '../../../src/auth/oidc.js';
+import { fetchOidcToken, makeExpiryParser, makeOidcTokenProvider } from '../../../src/auth/oidc.js';
 
 describe('makeExpiryParser', () => {
   test('reads a relative lifetime in seconds', () => {
@@ -102,5 +102,49 @@ describe('fetchOidcToken', () => {
 
     await vi.advanceTimersByTimeAsync(25);
     await request;
+  });
+});
+
+describe('makeOidcTokenProvider', () => {
+  const fetchMock = vi.fn();
+  const tokenResponse = (token: string, expiresIn?: number) =>
+    new Response(JSON.stringify({ access_token: token, expires_in: expiresIn }), { status: 200 });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  test('reuses a token until five minutes before it expires', async () => {
+    fetchMock.mockResolvedValueOnce(tokenResponse('first', 3600)).mockResolvedValueOnce(tokenResponse('second', 3600));
+    const provider = makeOidcTokenProvider({ token_url: 'https://idp.example/token' });
+
+    expect(await provider()).toEqual('first');
+    vi.advanceTimersByTime(54 * 60_000);
+    expect(await provider()).toEqual('first');
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(await provider()).toEqual('second');
+  });
+
+  test('shares one request between concurrent calls', async () => {
+    fetchMock.mockResolvedValue(tokenResponse('abc', 3600));
+    const provider = makeOidcTokenProvider({ token_url: 'https://idp.example/token' });
+
+    expect(await Promise.all([provider(), provider(), provider()])).toEqual(['abc', 'abc', 'abc']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('fetches again when the expiry is unknown', async () => {
+    fetchMock.mockResolvedValueOnce(tokenResponse('first')).mockResolvedValueOnce(tokenResponse('second'));
+    const provider = makeOidcTokenProvider({ token_url: 'https://idp.example/token' });
+
+    expect(await provider()).toEqual('first');
+    expect(await provider()).toEqual('second');
   });
 });

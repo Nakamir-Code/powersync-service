@@ -38,6 +38,11 @@ export interface NormalizedConnectionConfig {
   client_private_key: string | undefined;
 
   /**
+   * Returns the password for each new connection, replacing `password`. Used for short-lived tokens.
+   */
+  password_provider?: () => Promise<string>;
+
+  /**
    * Connection timeout in milliseconds.
    *
    * If set, overrides the default connect timeout for the TCP socket.
@@ -149,6 +154,22 @@ function patchConnection(connection: pgwire.PgConnection, config: PgWireConnecti
   connectOptions.tlsOptions = makeTlsOptions(config);
   connectOptions.lookup = config.lookup;
   connectOptions.connect_timeout_ms = config.connect_timeout_ms;
+
+  const passwordProvider = config.password_provider;
+  if (passwordProvider != null) {
+    // pgwire reads `_password` only when the server requests it, so resolve it there.
+    for (const handler of [
+      '_recvAuthenticationCleartextPassword',
+      '_recvAuthenticationMD5Password',
+      '_recvAuthenticationSASL'
+    ]) {
+      const original = (connection as any)[handler];
+      (connection as any)[handler] = async function (this: any, ...args: any[]) {
+        this._password = await passwordProvider();
+        return original.apply(this, args);
+      };
+    }
+  }
 
   // Hack for safety: We always want to be responsible for decoding values ourselves, and NEVER
   // use the PgType.decode implementation from pgwire. We can use our own implementation by using

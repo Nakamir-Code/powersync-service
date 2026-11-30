@@ -1,3 +1,21 @@
+import * as t from 'ts-codec';
+
+/**
+ * Config for fetching OIDC access tokens from a bring-your-own HTTP token endpoint.
+ */
+export const OidcTokenConfig = t.object({
+  token_url: t.string,
+  token_headers: t.record(t.string).optional(),
+  expiry: t
+    .object({
+      field: t.string,
+      kind: t.literal('relative').or(t.literal('absolute')).optional()
+    })
+    .optional()
+});
+
+export type OidcTokenConfig = t.Decoded<typeof OidcTokenConfig>;
+
 export interface OidcToken {
   /** The access token (JWT) to present to the resource. */
   accessToken: string;
@@ -116,4 +134,42 @@ export async function fetchOidcToken(
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * Refresh a cached token once less than this much of its lifetime remains.
+ */
+const TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
+
+/**
+ * Build a function returning a current access token from `config`, for use as a password.
+ *
+ * Tokens are cached until {@link TOKEN_REFRESH_MARGIN_MS} before they expire, and concurrent calls
+ * share one request. A token whose expiry is unknown is never cached.
+ */
+export function makeOidcTokenProvider(config: OidcTokenConfig): () => Promise<string> {
+  const parseExpiry = makeExpiryParser(config.expiry ?? { field: 'expires_in', kind: 'relative' });
+  let cached: { accessToken: string; refreshAt: number } | undefined;
+  let pending: Promise<string> | undefined;
+
+  return () => {
+    if (cached != null && Date.now() < cached.refreshAt) {
+      return Promise.resolve(cached.accessToken);
+    }
+    pending ??= fetchOidcToken(config.token_url, config.token_headers, { parseExpiry })
+      .then((token) => {
+        cached =
+          token.expiresInSeconds == null
+            ? undefined
+            : {
+                accessToken: token.accessToken,
+                refreshAt: Date.now() + token.expiresInSeconds * 1000 - TOKEN_REFRESH_MARGIN_MS
+              };
+        return token.accessToken;
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+    return pending;
+  };
 }
