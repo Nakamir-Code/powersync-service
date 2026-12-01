@@ -1,4 +1,10 @@
-import { ErrorCode, makeHostnameLookupFunction, ServiceError } from '@powersync/lib-services-framework';
+import {
+  ErrorCode,
+  makeHostnameLookupFunction,
+  makeOidcTokenProvider,
+  OidcTokenConfig,
+  ServiceError
+} from '@powersync/lib-services-framework';
 import type * as jpgwire from '@powersync/service-jpgwire';
 import * as service_types from '@powersync/service-types';
 import * as t from 'ts-codec';
@@ -21,6 +27,8 @@ export const BasePostgresConnectionConfig = t.object({
   port: service_types.configFile.portCodec.optional(),
   username: t.string.optional(),
   password: t.string.optional(),
+  /** Sign in with an OIDC access token as the password, cached until near expiry. Replaces `password`, which is ignored. */
+  oidc: OidcTokenConfig.optional(),
   database: t.string.optional(),
 
   /** Defaults to verify-full */
@@ -109,7 +117,7 @@ export function normalizeConnectionConfig(options: BasePostgresConnectionConfigD
     throw new ServiceError(ErrorCode.PSYNC_S1107, `Postgres connection: username required`);
   }
 
-  if (password == '') {
+  if (password == '' && options.oidc == null) {
     throw new ServiceError(ErrorCode.PSYNC_S1108, `Postgres connection: password required`);
   }
 
@@ -133,7 +141,8 @@ export function normalizeConnectionConfig(options: BasePostgresConnectionConfigD
     database,
 
     username,
-    password,
+    password: options.oidc == null ? password : '',
+    password_provider: options.oidc == null ? undefined : makeOidcTokenProvider(options.oidc),
     sslmode,
     cacert,
 

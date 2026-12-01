@@ -3,6 +3,7 @@ import {
   hostnameFromSocketAddress,
   LookupOptions,
   makeMultiHostnameLookupFunction,
+  OidcTokenConfig,
   ServiceError
 } from '@powersync/lib-services-framework';
 import ConnectionURI from 'mongodb-connection-string-url';
@@ -17,18 +18,7 @@ export const BaseMongoConfig = t.object({
   database: t.string.optional(),
   username: t.string.optional(),
   password: t.string.optional(),
-  oidc: t
-    .object({
-      token_url: t.string,
-      token_headers: t.record(t.string).optional(),
-      expiry: t
-        .object({
-          field: t.string,
-          kind: t.literal('relative').or(t.literal('absolute')).optional()
-        })
-        .optional()
-    })
-    .optional(),
+  oidc: OidcTokenConfig.optional(),
 
   reject_ip_ranges: t.array(t.string).optional()
 });

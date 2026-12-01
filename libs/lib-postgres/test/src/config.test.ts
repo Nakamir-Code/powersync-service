@@ -126,3 +126,29 @@ describe('parseConnectTimeout', () => {
     expect(parseConnectTimeout(-5, '300')).toBeUndefined();
   });
 });
+
+describe('oidc', () => {
+  test('replaces the password with a token provider', () => {
+    const normalized = normalizeConnectionConfig({
+      type: 'postgresql',
+      uri: 'postgresql://powersync@localhost:4321/powersync_test',
+      oidc: { token_url: 'https://idp.example/token' }
+    });
+    expect(normalized.password_provider).toBeTypeOf('function');
+  });
+
+  test('drops a static password when oidc is set', () => {
+    const normalized = normalizeConnectionConfig({
+      type: 'postgresql',
+      uri: 'postgresql://powersync:secret@localhost:4321/powersync_test',
+      oidc: { token_url: 'https://idp.example/token' }
+    });
+    expect(normalized.password).toEqual('');
+  });
+
+  test('still requires a password without oidc', () => {
+    expect(() =>
+      normalizeConnectionConfig({ type: 'postgresql', uri: 'postgresql://powersync@localhost:4321/powersync_test' })
+    ).toThrow('password required');
+  });
+});
