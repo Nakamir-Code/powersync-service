@@ -38,7 +38,7 @@ export interface NormalizedConnectionConfig {
   client_private_key: string | undefined;
 
   /**
-   * Returns the password whenever the server requests one during authentication, replacing `password`.
+   * Returns the password whenever the server requests one during authentication. Takes precedence over `password`.
    * Used for short-lived tokens.
    */
   password_provider?: () => Promise<string>;

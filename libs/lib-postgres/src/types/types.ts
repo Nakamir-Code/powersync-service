@@ -27,7 +27,7 @@ export const BasePostgresConnectionConfig = t.object({
   port: service_types.configFile.portCodec.optional(),
   username: t.string.optional(),
   password: t.string.optional(),
-  /** Sign in with an OIDC access token as the password, fetched for each new connection. Replaces `password`. */
+  /** Sign in with an OIDC access token as the password, cached until near expiry. Takes precedence over `password`. */
   oidc: OidcTokenConfig.optional(),
   database: t.string.optional(),
 
