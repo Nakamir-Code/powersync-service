@@ -132,6 +132,17 @@ describe('makeOidcTokenProvider', () => {
     expect(await provider()).toEqual('second');
   });
 
+  test('reuses a token shorter-lived than the margin for half its lifetime', async () => {
+    fetchMock.mockResolvedValueOnce(tokenResponse('first', 120)).mockResolvedValueOnce(tokenResponse('second', 120));
+    const provider = makeOidcTokenProvider({ token_url: 'https://idp.example/token' });
+
+    expect(await provider()).toEqual('first');
+    vi.advanceTimersByTime(59_000);
+    expect(await provider()).toEqual('first');
+    vi.advanceTimersByTime(2_000);
+    expect(await provider()).toEqual('second');
+  });
+
   test('shares one request between concurrent calls', async () => {
     fetchMock.mockResolvedValue(tokenResponse('abc', 3600));
     const provider = makeOidcTokenProvider({ token_url: 'https://idp.example/token' });

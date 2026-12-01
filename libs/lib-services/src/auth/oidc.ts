@@ -144,8 +144,9 @@ const TOKEN_REFRESH_MARGIN_MS = 5 * 60_000;
 /**
  * Build a function returning a current access token from `config`, for use as a password.
  *
- * Tokens are cached until {@link TOKEN_REFRESH_MARGIN_MS} before they expire, and concurrent calls
- * share one request. A token whose expiry is unknown is never cached.
+ * Tokens are cached until {@link TOKEN_REFRESH_MARGIN_MS} before they expire, or half their lifetime
+ * for shorter-lived tokens, and concurrent calls share one request. A token whose expiry is unknown is
+ * never cached.
  */
 export function makeOidcTokenProvider(config: OidcTokenConfig): () => Promise<string> {
   const parseExpiry = makeExpiryParser(config.expiry ?? { field: 'expires_in', kind: 'relative' });
@@ -158,13 +159,15 @@ export function makeOidcTokenProvider(config: OidcTokenConfig): () => Promise<st
     }
     pending ??= fetchOidcToken(config.token_url, config.token_headers, { parseExpiry })
       .then((token) => {
-        cached =
-          token.expiresInSeconds == null
-            ? undefined
-            : {
-                accessToken: token.accessToken,
-                refreshAt: Date.now() + token.expiresInSeconds * 1000 - TOKEN_REFRESH_MARGIN_MS
-              };
+        if (token.expiresInSeconds == null) {
+          cached = undefined;
+        } else {
+          const lifetimeMs = token.expiresInSeconds * 1000;
+          cached = {
+            accessToken: token.accessToken,
+            refreshAt: Date.now() + lifetimeMs - Math.min(TOKEN_REFRESH_MARGIN_MS, lifetimeMs / 2)
+          };
+        }
         return token.accessToken;
       })
       .finally(() => {
