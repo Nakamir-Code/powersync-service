@@ -24,7 +24,7 @@ export class MongoManager extends BaseObserver<MongoManagerListener> {
 
     // The pool is lazy - no connections are opened until a query is performed.
     this.client = new mongo.MongoClient(options.uri, {
-      ...oidcHttpAuthOptions(options.oidc, options.username, options.password),
+      ...oidcHttpAuthOptions(options.uri, options.oidc, options.username, options.password),
 
       lookup: options.lookup,
       // Time for connection to timeout (URL param overrides default)

@@ -1,5 +1,6 @@
 import { ErrorCode, ServiceError } from '@powersync/lib-services-framework';
 import { describe, expect, test } from 'vitest';
+import { oidcAllowedHosts, oidcHttpAuthOptions } from '../../src/db/mongo.js';
 import { normalizeMongoConfig, parseMongoConnectionParam, parseMongoConnectionParams } from '../../src/types/types.js';
 
 describe('config', () => {
@@ -346,6 +347,22 @@ describe('config', () => {
         oidc
       });
       expect(normalized.oidc).toBeUndefined();
+    });
+
+    test('allows the parent domain of an SRV host', () => {
+      expect(oidcAllowedHosts('mongodb+srv://cluster.example.net/powersync_test')).toEqual(['*.example.net']);
+    });
+
+    test('allows the exact hosts of a standard URI', () => {
+      expect(oidcAllowedHosts('mongodb://db1.example.net:10260,[::1]:27017/powersync_test')).toEqual([
+        'db1.example.net',
+        '::1'
+      ]);
+    });
+
+    test('passes the allowed hosts to the driver', () => {
+      const options = oidcHttpAuthOptions('mongodb+srv://cluster.example.net/powersync_test', oidc);
+      expect(options.authMechanismProperties?.ALLOWED_HOSTS).toEqual(['*.example.net']);
     });
   });
 
