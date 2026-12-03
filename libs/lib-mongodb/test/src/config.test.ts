@@ -354,7 +354,7 @@ describe('config', () => {
     });
 
     test('allows the exact hosts of a standard URI', () => {
-      expect(oidcAllowedHosts('mongodb://db1.example.net:10260,[::1]:27017/powersync_test')).toEqual([
+      expect(oidcAllowedHosts('mongodb://db1.example.net:27018,[::1]:27017/powersync_test')).toEqual([
         'db1.example.net',
         '::1'
       ]);
