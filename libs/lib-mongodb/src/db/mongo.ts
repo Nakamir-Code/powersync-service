@@ -1,5 +1,6 @@
 import { fetchOidcToken, makeExpiryParser } from '@powersync/lib-services-framework';
 import * as mongo from 'mongodb';
+import ConnectionURI from 'mongodb-connection-string-url';
 import * as timers from 'timers/promises';
 import { BaseMongoConfigDecoded, MongoOidcConfig, normalizeMongoConfig } from '../types/types.js';
 
@@ -50,7 +51,7 @@ export interface MongoConnectionOptions {
 export function createMongoClient(config: BaseMongoConfigDecoded, options?: MongoConnectionOptions) {
   const normalized = normalizeMongoConfig(config);
   return new mongo.MongoClient(normalized.uri, {
-    ...oidcHttpAuthOptions(normalized.oidc, normalized.username, normalized.password),
+    ...oidcHttpAuthOptions(normalized.uri, normalized.oidc, normalized.username, normalized.password),
     // Time for connection to timeout
     connectTimeoutMS: MONGO_CONNECT_TIMEOUT_MS,
     // Time for individual requests to timeout
@@ -110,6 +111,7 @@ export async function waitForAuth(db: mongo.Db) {
  * MongoClient OIDC auth options; if null, uses SCRAM.
  */
 export function oidcHttpAuthOptions(
+  uri: string,
   oidc: MongoOidcConfig | undefined,
   username?: string,
   password?: string
@@ -122,9 +124,25 @@ export function oidcHttpAuthOptions(
   return {
     authMechanism: 'MONGODB-OIDC',
     authMechanismProperties: {
-      OIDC_CALLBACK: () => fetchOidcToken(oidc.token_url, oidc.token_headers, { parseExpiry })
+      OIDC_CALLBACK: () => fetchOidcToken(oidc.token_url, oidc.token_headers, { parseExpiry }),
+      ALLOWED_HOSTS: oidcAllowedHosts(uri)
     }
   };
+}
+
+/**
+ * Hosts the driver may send the OIDC token to: the hosts in the configured URI.
+ *
+ * The driver's default list only covers MongoDB Atlas. An SRV URI resolves to hosts that share
+ * its parent domain, so that domain is allowed as a wildcard.
+ */
+export function oidcAllowedHosts(uri: string): string[] {
+  const parsed = new ConnectionURI(uri);
+  return parsed.hosts.map((host) => {
+    const hostname = host.startsWith('[') ? host.slice(1, host.indexOf(']')) : host.split(':')[0];
+    const labels = hostname.split('.');
+    return parsed.isSRV && labels.length > 2 ? `*.${labels.slice(1).join('.')}` : hostname;
+  });
 }
 
 export const isMongoServerError = (error: any): error is mongo.MongoServerError => {
