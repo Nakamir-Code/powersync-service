@@ -84,7 +84,8 @@ export async function* rawChangeStream(db: mongo.Db, pipeline: mongo.Document[],
   const batchSizer = new AdaptiveBatchSize(options.batchSize);
 
   // > If the server supports sessions, the resume attempt MUST use the same session as the previous attempt's command.
-  const session = db.client.startSession();
+  // Not causally consistent: DocumentDB rejects the readConcern.afterClusterTime that such a session adds on resume.
+  const session = db.client.startSession({ causalConsistency: false });
   await using _ = { [Symbol.asyncDispose]: () => session.endSession() };
 
   while (true) {
